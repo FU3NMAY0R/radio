@@ -1,0 +1,1324 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#1a0a2e">
+<title>Radio Highway — Lofi</title>
+<link rel="manifest" href="manifest.json">
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{margin:0;overflow:hidden;background:#000;font-family:system-ui,sans-serif;user-select:none;
+    touch-action:none;overscroll-behavior:none}
+  canvas{display:block}
+  #radio-ui{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);
+    background:rgba(25,15,45,.92);padding:12px 20px 14px;border-radius:14px;color:#fff;
+    display:flex;flex-direction:column;gap:8px;
+    box-shadow:0 4px 40px rgba(255,100,150,.25), 0 4px 20px rgba(0,0,0,.8);
+    border:1px solid rgba(255,150,180,.3);backdrop-filter:blur(8px);
+    width:360px;max-width:92vw}
+  #radio-row-top{display:flex;align-items:center;gap:12px}
+  #freq-display{font-family:monospace;font-size:18px;color:#ffb8d0;
+    text-shadow:0 0 10px #ff6080;min-width:52px;text-align:right}
+  #station-name{flex:1;font-size:12px;color:#ff90b8;font-family:monospace;
+    letter-spacing:.5px;transition:color .2s;white-space:nowrap;
+    overflow:hidden;text-overflow:ellipsis;text-align:center}
+  #static-meter{width:46px;height:8px;background:rgba(255,255,255,.08);
+    border-radius:4px;overflow:hidden;flex-shrink:0}
+  #static-fill{width:0%;height:100%;background:linear-gradient(90deg,#ff90b8,#ff5555);
+    transition:width .1s;box-shadow:0 0 8px #ff6080}
+
+  /* ═══ DIAL ═══ */
+  #dial-wrap{position:relative;width:100%;height:64px;
+    user-select:none;touch-action:none;cursor:pointer;outline:none}
+  #dial-wrap:focus-visible{outline:2px solid #ff90b8;outline-offset:4px;border-radius:8px}
+  #dial-track{position:absolute;left:0;right:0;top:44px;height:10px;
+    background:rgba(255,255,255,.08);border-radius:5px;
+    border:1px solid rgba(255,150,180,.2);pointer-events:none}
+  #dial-fill{position:absolute;left:0;top:0;bottom:0;width:7.5%;
+    background:linear-gradient(90deg,#ff90b8,#ff6080);border-radius:5px}
+  #dial-thumb{position:absolute;top:39px;width:20px;height:20px;margin-left:-10px;
+    border-radius:50%;background:#ffb8d0;left:7.5%;
+    box-shadow:0 0 12px #ff6080, 0 2px 6px rgba(0,0,0,.5);
+    pointer-events:none;transition:box-shadow .15s;z-index:5}
+  #dial-wrap.dragging #dial-thumb{box-shadow:0 0 20px #ff90b8, 0 0 40px #ff6080}
+  .dial-pin{position:absolute;top:0;height:44px;transform:translateX(-50%);
+    display:flex;flex-direction:column;align-items:center;justify-content:flex-end;
+    background:none;border:none;padding:0 8px;cursor:pointer;pointer-events:auto;
+    color:#ffb8d0;font-family:monospace;line-height:1;z-index:3}
+  .dial-pin-label{font-size:10px;letter-spacing:.3px;
+    text-shadow:0 0 4px #ff6080;white-space:nowrap;margin-bottom:4px;
+    transition:all .2s}
+  .dial-pin-dot{width:8px;height:8px;border-radius:50%;background:#ff90b8;
+    box-shadow:0 0 6px #ff6080;transition:all .2s}
+  @keyframes pinPulse{
+    0%,100%{box-shadow:0 0 16px #ff90b8, 0 0 32px #ff6080}
+    50%{box-shadow:0 0 24px #ff90b8, 0 0 48px #ff6080}
+  }
+  .dial-pin.active .dial-pin-dot{width:12px;height:12px;background:#fff;
+    margin-bottom:-2px;animation:pinPulse 1.5s ease-in-out infinite}
+  .dial-pin.active .dial-pin-label{color:#fff;
+    text-shadow:0 0 8px #ff90b8, 0 0 16px #ff6080}
+
+  #speed{position:fixed;top:18px;right:18px;color:#ffb8d0;font-family:monospace;font-size:22px;
+    text-shadow:0 0 12px #ff6080}
+  #controls{position:fixed;top:18px;left:18px;color:#e0c0d0;font-size:11px;line-height:1.7;
+    background:rgba(25,10,40,.55);padding:9px 13px;border-radius:8px;
+    border:1px solid rgba(255,150,180,.2);backdrop-filter:blur(6px)}
+  #car-select{position:fixed;top:18px;left:50%;transform:translateX(-50%);
+    display:flex;gap:8px;z-index:50}
+  .car-btn{background:rgba(25,10,40,.7);border:1px solid rgba(255,150,180,.35);
+    color:#e0c0d0;padding:8px 14px;border-radius:20px;font-size:12px;cursor:pointer;
+    font-family:monospace;letter-spacing:.5px;transition:all .2s;backdrop-filter:blur(6px)}
+  .car-btn.active{background:#ff90b8;color:#1a0a2e;border-color:#ff90b8;
+    box-shadow:0 0 20px rgba(255,144,184,.6)}
+  #overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;
+    flex-direction:column;gap:18px;color:#fff;z-index:100;cursor:pointer;
+    background:linear-gradient(180deg,#1a0a3d 0%,#4a2066 40%,#e8798a 80%,#ffb88c 100%);
+    padding:30px;text-align:center}
+  #overlay.hidden{display:none}
+  #overlay h1{margin:0;font-size:34px;letter-spacing:3px;
+    text-shadow:0 0 30px rgba(255,150,180,.6)}
+  #overlay p{margin:0;color:#ffd0e0;font-size:13px;letter-spacing:1px}
+  #overlay button{padding:14px 44px;font-size:18px;background:#ff90b8;color:#1a0a3d;
+    border:none;border-radius:10px;cursor:pointer;font-weight:bold;letter-spacing:2px;
+    box-shadow:0 0 30px rgba(255,144,184,.5);transition:transform .15s,box-shadow .15s}
+  #overlay button:hover{transform:scale(1.05);box-shadow:0 0 50px rgba(255,144,184,.8)}
+  #tutorial{position:fixed;inset:0;background:rgba(10,5,20,.92);z-index:90;
+    display:flex;align-items:center;justify-content:center;flex-direction:column;
+    padding:30px;color:#fff;gap:20px;opacity:0;pointer-events:none;transition:opacity .4s}
+  #tutorial.show{opacity:1;pointer-events:auto}
+  .tut-step{display:flex;align-items:center;gap:20px;padding:16px 24px;
+    background:rgba(255,144,184,.1);border:1px solid rgba(255,144,184,.3);
+    border-radius:14px;max-width:480px;opacity:0;transform:translateY(20px);
+    transition:all .5s}
+  .tut-step.active{opacity:1;transform:translateY(0)}
+  .tut-icon{font-size:34px;min-width:44px;text-align:center;animation:pulse 1.5s ease-in-out infinite}
+  .tut-text{font-size:14px;line-height:1.5}
+  .tut-text strong{color:#ff90b8}
+  @keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.15)}}
+  #touch-hints{position:fixed;inset:0;z-index:40;pointer-events:none;display:none}
+  #touch-hints.show{display:block}
+  .touch-hint{position:absolute;bottom:110px;left:50%;transform:translateX(-50%);
+    color:#ffb8d0;font-family:monospace;font-size:12px;letter-spacing:1px;
+    opacity:.7;text-shadow:0 0 8px #ff6080}
+  @media (max-width:640px){
+    #controls{font-size:10px}
+    #radio-ui{padding:10px 14px 12px}
+    .car-btn{padding:6px 10px;font-size:10px}
+    #static-meter{width:36px;height:6px}
+    #freq-display{font-size:16px;min-width:44px}
+    #station-name{font-size:11px}
+    .dial-pin-label{font-size:9px}
+    .dial-pin{padding:0 5px}
+  }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="controls">← → / A D — Girar<br>↑ ↓ / W S — Velocidad</div>
+<div id="speed">0 km/h</div>
+<div id="car-select">
+  <button class="car-btn active" data-model="0">Deportivo</button>
+  <button class="car-btn" data-model="1">Muscle</button>
+  <button class="car-btn" data-model="2">Compacto</button>
+</div>
+<div id="radio-ui">
+  <div id="radio-row-top">
+    <div id="freq-display">89.5</div>
+    <div id="station-name">— Sin señal —</div>
+    <div id="static-meter"><div id="static-fill"></div></div>
+  </div>
+  <div id="dial-wrap">
+    <div id="dial-track"><div id="dial-fill"></div></div>
+    <div id="dial-thumb"></div>
+  </div>
+</div>
+<div id="overlay">
+  <h1>RADIO HIGHWAY</h1>
+  <p>L O F I   E D I T I O N</p>
+  <button id="start">COMENZAR</button>
+</div>
+<div id="tutorial"></div>
+<div id="touch-hints">
+  <div class="touch-hint">DESLIZA PARA GIRAR</div>
+</div>
+
+<script>
+// ══════════════ POLYFILL roundRect ══════════════
+if(!CanvasRenderingContext2D.prototype.roundRect){
+  CanvasRenderingContext2D.prototype.roundRect = function(x,y,w,h,r){
+    if(typeof r === 'number') r = [r,r,r,r];
+    else if(!Array.isArray(r)) r = [0,0,0,0];
+    this.moveTo(x+r[0],y);
+    this.lineTo(x+w-r[1],y); this.quadraticCurveTo(x+w,y,x+w,y+r[1]);
+    this.lineTo(x+w,y+h-r[2]); this.quadraticCurveTo(x+w,y+h,x+w-r[2],y+h);
+    this.lineTo(x+r[3],y+h); this.quadraticCurveTo(x,y+h,x,y+h-r[3]);
+    this.lineTo(x,y+r[0]); this.quadraticCurveTo(x,y,x+r[0],y);
+    this.closePath();
+    return this;
+  };
+}
+
+// ══════════════ CANVAS ══════════════
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+let W, H, HORIZON, SCALE;
+function resize(){
+  W = canvas.width = innerWidth;
+  H = canvas.height = innerHeight;
+  HORIZON = H * 0.40;
+  SCALE = Math.min(W, H) / 800;
+}
+addEventListener('resize', resize); resize();
+
+const IS_TOUCH = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
+
+// ══════════════ ESTADO ══════════════
+const car = { x:0, speed:25, target:25, min:5, max:80, model:0 };
+let roadOffset = 0;
+let camShake = 0;
+const keys = {};
+
+addEventListener('keydown', e => {
+  keys[e.key.toLowerCase()] = true;
+  if(['arrowup','arrowdown','arrowleft','arrowright',' '].includes(e.key.toLowerCase())) e.preventDefault();
+});
+addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+
+// ══════════════ CAR MODELS ══════════════
+const CAR_MODELS = [
+  { name:'Deportivo', body:['#ff5c6c','#e63946','#b52030','#6d0f18'],
+    plate:'LOFI', accent:'#ff2222', w:1.85, h:1.25 },
+  { name:'Muscle', body:['#5c9eff','#3a7ce0','#1f4a9a','#0d2450'],
+    plate:'VHS', accent:'#ffaa22', w:2.0, h:1.15 },
+  { name:'Compacto', body:['#ffcc44','#e6b122','#a87b12','#5c3d08'],
+    plate:'98', accent:'#ff5533', w:1.7, h:1.35 }
+];
+
+// ══════════════ PROYECCIÓN CON CURVAS ══════════════
+const FOCAL=500, CAM_H=2.5, ROAD_W=12, Z_NEAR=3, Z_FAR=300;
+const DASH_COUNT=25, DASH_SPACING=12, DASH_LEN=5;
+
+function curveAt(z){
+  const t = (roadOffset + z) * 0.008;
+  return Math.sin(t) * 18 + Math.sin(t * 0.37 + 1.3) * 9;
+}
+
+function project(wx, wy, wz){
+  const curvedX = wx + curveAt(wz) * (wz / Z_FAR) * 3;
+  const s = FOCAL / wz;
+  return { x: W/2 + curvedX*s, y: HORIZON + (CAM_H - wy)*s, s };
+}
+
+// ══════════════ CIUDAD ══════════════
+const CITY_H = [15,25,35,20,40,18,30,22,45,28,20,35,25,42,18,30,22,38,15,28,35,20,42,18,30,25,40,22,35,20,28,42,18,32,25,38,22,35,20,28];
+const CITY_W = [18,14,20,16,22,18,15,20,16,24,18,14,20,16,22,18,15,20,16,22,18,14,20,16,22,18,15,20,16,22,18,14,20,16,22,18,15,20,16,22];
+
+// ══════════════ PENDONES PUBLICITARIOS ══════════════
+const BILLBOARDS = [
+  "El viaje es el destino",
+  "Respira. Estás aquí",
+  "La calma también se conduce",
+  "Cada curva enseña algo",
+  "Suelta el miedo, toma el volante",
+  "El silencio también suena bonito",
+  "No corras. Llega.",
+  "Hoy es suficiente",
+  "La carretera no juzga",
+  "Menos prisa, más música",
+  "Lo simple es lo más difícil",
+  "Escucha. El mundo habla bajito"
+];
+const BILLBOARD_SPACING = 70;
+const BILLBOARD_CYCLE = BILLBOARD_SPACING * BILLBOARDS.length;
+
+// ══════════════ CRASH STATE ══════════════
+const crashState = {
+  duration: 0.8,
+  timer: 0,
+  flash: 0,
+  initialTilt: 0,
+  initialSpin: 0,
+  tilt: 0,
+  spin: 0,
+  particles: []
+};
+
+// ══════════════ TRÁFICO (solo autos) ══════════════
+const traffic = [];
+const TRAFFIC_COUNT = 8;
+const LANES = [-ROAD_W/4, 0, ROAD_W/4];
+
+function spawnTraffic(){
+  for(let i = 0; i < TRAFFIC_COUNT; i++){
+    traffic.push({
+      z: 60 + i * 35 + Math.random() * 20,
+      lane: LANES[Math.floor(Math.random() * 3)],
+      type: 'car',
+      speed: 18 + Math.random() * 30,
+      active: true,
+      color: ['#ff90b8','#90d0ff','#ffcc66','#a0ff90','#ff6666'][Math.floor(Math.random()*5)]
+    });
+  }
+}
+spawnTraffic();
+
+// ══════════════ AUDIO: SONIDO DE CRASH ══════════════
+function playCrashSound(){
+  if(!audioCtx) return;
+  try {
+    if(audioCtx.state === 'suspended') audioCtx.resume();
+    const len = Math.floor(audioCtx.sampleRate * 0.4);
+    const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+    const data = buf.getChannelData(0);
+    for(let i = 0; i < len; i++) data[i] = (Math.random()*2 - 1) * Math.pow(1 - i/len, 2);
+    const src = audioCtx.createBufferSource(); src.buffer = buf;
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(2000, audioCtx.currentTime);
+    filter.frequency.exponentialRampToValueAtTime(200, audioCtx.currentTime + 0.3);
+    const gain = audioCtx.createGain();
+    gain.gain.setValueAtTime(0.5, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.4);
+    src.connect(filter); filter.connect(gain); gain.connect(audioCtx.destination);
+    src.start();
+
+    const osc = audioCtx.createOscillator(); osc.type = 'sine';
+    osc.frequency.setValueAtTime(120, audioCtx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(40, audioCtx.currentTime + 0.3);
+    const og = audioCtx.createGain();
+    og.gain.setValueAtTime(0.4, audioCtx.currentTime);
+    og.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.35);
+    osc.connect(og); og.connect(audioCtx.destination);
+    osc.start(); osc.stop(audioCtx.currentTime + 0.4);
+  } catch(e){ console.warn('crash sound err', e); }
+}
+
+// ══════════════ ESCENA ══════════════
+function drawScene(){
+  const now = performance.now() * 0.001;
+
+  // Cielo
+  const sky = ctx.createLinearGradient(0, 0, 0, HORIZON);
+  sky.addColorStop(0,    '#0d0221');
+  sky.addColorStop(0.25, '#1a0b3d');
+  sky.addColorStop(0.5,  '#4a2066');
+  sky.addColorStop(0.72, '#a14075');
+  sky.addColorStop(0.88, '#e8798a');
+  sky.addColorStop(1,    '#ffb88c');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, W, HORIZON);
+
+  // Estrellas
+  for(let i = 0; i < 90; i++){
+    const sx = ((i * 173.13) % (W + 40)) - 20;
+    const sy = (i * 47.71) % (HORIZON * 0.65);
+    const tw = 0.35 + 0.65 * Math.abs(Math.sin(now * (0.4 + (i % 5) * 0.25) + i));
+    ctx.globalAlpha = tw * 0.9;
+    ctx.fillStyle = '#ffffff';
+    const sz = (i % 7 === 0) ? 1.8 : (i % 3 === 0 ? 1.3 : 1);
+    ctx.fillRect(sx, sy, sz, sz);
+  }
+  ctx.globalAlpha = 1;
+
+  // Sol
+  const sunY = HORIZON - 8;
+  const sunR = H * 0.13;
+  const glow = ctx.createRadialGradient(W/2, sunY, sunR*0.4, W/2, sunY, sunR*4.5);
+  glow.addColorStop(0,   'rgba(255,220,180,0.55)');
+  glow.addColorStop(0.3, 'rgba(255,160,120,0.30)');
+  glow.addColorStop(0.7, 'rgba(255,120,150,0.15)');
+  glow.addColorStop(1,   'rgba(255,100,150,0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath(); ctx.arc(W/2, sunY, sunR*4.5, 0, 7); ctx.fill();
+  const disc = ctx.createRadialGradient(W/2, sunY - sunR*0.25, sunR*0.05, W/2, sunY, sunR);
+  disc.addColorStop(0,   '#fffaf0');
+  disc.addColorStop(0.4, '#ffe0b0');
+  disc.addColorStop(0.75,'#ffb080');
+  disc.addColorStop(1,   '#ff8060');
+  ctx.fillStyle = disc;
+  ctx.beginPath(); ctx.arc(W/2, sunY, sunR, 0, 7); ctx.fill();
+
+  // Ciudad
+  const citySpacing = W / CITY_H.length;
+  const cityScroll = (roadOffset * 0.4) % W;
+  for(let i = 0; i < CITY_H.length; i++){
+    let bx = i * citySpacing - cityScroll;
+    if(bx < -CITY_W[i]*1.5) bx += W;
+    if(bx > W + 30) bx -= W;
+    const bw = CITY_W[i];
+    const bh = CITY_H[i] * 1.4;
+    if(bx + bw < -10 || bx > W + 10) continue;
+    ctx.fillStyle = '#120729';
+    ctx.fillRect(bx, HORIZON - bh, bw, bh);
+    ctx.fillStyle = '#ffd88a';
+    for(let wx = 3; wx < bw - 3; wx += 5){
+      for(let wy = 5; wy < bh - 5; wy += 6){
+        if(((i * 7 + wx + wy) % 4) === 0){
+          ctx.globalAlpha = 0.55 + 0.35 * Math.sin(now * 0.8 + i + wx);
+          ctx.fillRect(bx + wx, HORIZON - bh + wy, 2, 2);
+        }
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // Suelo
+  const groundGrad = ctx.createLinearGradient(0, HORIZON, 0, H);
+  groundGrad.addColorStop(0, '#1a0a2e');
+  groundGrad.addColorStop(0.4, '#100520');
+  groundGrad.addColorStop(1, '#050210');
+  ctx.fillStyle = groundGrad;
+  ctx.fillRect(0, HORIZON, W, H - HORIZON);
+
+  // Asfalto
+  const roadGrad = ctx.createLinearGradient(0, HORIZON, 0, H);
+  roadGrad.addColorStop(0,   '#3a2850');
+  roadGrad.addColorStop(0.3, '#252035');
+  roadGrad.addColorStop(1,   '#151522');
+  const SEGS = 20;
+  for(let seg = 0; seg < SEGS; seg++){
+    const z1 = Z_NEAR + (Z_FAR - Z_NEAR) * (seg / SEGS);
+    const z2 = Z_NEAR + (Z_FAR - Z_NEAR) * ((seg+1) / SEGS);
+    const l1 = project(-ROAD_W/2, 0, z1);
+    const r1 = project( ROAD_W/2, 0, z1);
+    const l2 = project(-ROAD_W/2, 0, z2);
+    const r2 = project( ROAD_W/2, 0, z2);
+    ctx.fillStyle = roadGrad;
+    ctx.beginPath();
+    ctx.moveTo(l1.x, l1.y); ctx.lineTo(l2.x, l2.y);
+    ctx.lineTo(r2.x, r2.y); ctx.lineTo(r1.x, r1.y);
+    ctx.closePath(); ctx.fill();
+  }
+
+  // Bordes con glow
+  ctx.strokeStyle = '#ff90b8';
+  ctx.lineWidth = 3;
+  ctx.shadowColor = '#ff90b8';
+  ctx.shadowBlur = 10;
+  for(const side of [-1, 1]){
+    ctx.beginPath();
+    for(let seg = 0; seg <= SEGS; seg++){
+      const z = Z_NEAR + (Z_FAR - Z_NEAR) * (seg / SEGS);
+      const p = project(side * ROAD_W/2, 0, z);
+      if(seg === 0) ctx.moveTo(p.x, p.y);
+      else ctx.lineTo(p.x, p.y);
+    }
+    ctx.stroke();
+  }
+  ctx.shadowBlur = 0;
+
+  // Farolas
+  for(let i = 0; i < 20; i++){
+    let z = (i * 22 - roadOffset) % 440; if(z < 0) z += 440; z += Z_NEAR;
+    if(z < Z_NEAR + 2 || z > 200) continue;
+    const fade = Math.min(1, 1.4 - z / 200);
+    for(const side of [-1, 1]){
+      const wx = side * (ROAD_W/2 + 1.6);
+      const b = project(wx, 0, z);
+      const t = project(wx, 3.4, z);
+      const armX = t.x - side * b.s * 0.7;
+      ctx.strokeStyle = `rgba(70,50,110,${fade})`;
+      ctx.lineWidth = Math.max(2, b.s * 0.10);
+      ctx.beginPath();
+      ctx.moveTo(b.x, b.y); ctx.lineTo(t.x, t.y); ctx.lineTo(armX, t.y);
+      ctx.stroke();
+      const lampX = armX, lampY = t.y + 2;
+      const g = ctx.createRadialGradient(lampX, lampY, 0, lampX, lampY, b.s * 1.1);
+      g.addColorStop(0,    `rgba(255,230,180,${0.85*fade})`);
+      g.addColorStop(0.25, `rgba(255,180,130,${0.40*fade})`);
+      g.addColorStop(1,    'rgba(255,150,120,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(lampX, lampY, b.s * 1.1, 0, 7); ctx.fill();
+      ctx.fillStyle = `rgba(255,245,200,${fade})`;
+      ctx.beginPath(); ctx.arc(lampX, lampY, Math.max(1.5, b.s * 0.08), 0, 7); ctx.fill();
+    }
+  }
+
+  // Pendones publicitarios
+  drawBillboards();
+
+  // Guiones de carril
+  const span = DASH_COUNT * DASH_SPACING;
+  for(let i = 0; i < DASH_COUNT; i++){
+    let z = (i * DASH_SPACING - roadOffset) % span; if(z < 0) z += span; z += Z_NEAR;
+    if(z < Z_NEAR + 0.5 || z > Z_FAR) continue;
+    const z2 = z + DASH_LEN;
+    const alpha = Math.min(1, 1.25 - z / Z_FAR) * 0.85;
+    for(const lx of [-ROAD_W/6, ROAD_W/6]){
+      const p1l=project(lx-0.15,0,z),  p1r=project(lx+0.15,0,z);
+      const p2l=project(lx-0.15,0,z2), p2r=project(lx+0.15,0,z2);
+      ctx.fillStyle = `rgba(255,225,235,${alpha})`;
+      ctx.beginPath();
+      ctx.moveTo(p1l.x,p1l.y); ctx.lineTo(p2l.x,p2l.y);
+      ctx.lineTo(p2r.x,p2r.y); ctx.lineTo(p1r.x,p1r.y);
+      ctx.closePath(); ctx.fill();
+    }
+  }
+
+  // Tráfico
+  drawTraffic();
+
+  // Niebla
+  const fog = ctx.createLinearGradient(0, HORIZON - 40, 0, HORIZON + 220);
+  fog.addColorStop(0,    'rgba(255,160,130,0)');
+  fog.addColorStop(0.15, 'rgba(255,160,130,0.42)');
+  fog.addColorStop(0.5,  'rgba(255,150,120,0.18)');
+  fog.addColorStop(1,    'rgba(255,150,120,0)');
+  ctx.fillStyle = fog;
+  ctx.fillRect(0, HORIZON - 40, W, 260);
+
+  // Auto del jugador
+  drawCar();
+
+  // Efectos de crash
+  drawCrashParticles();
+  drawCrashText();
+  if(crashState.flash > 0){
+    ctx.fillStyle = `rgba(255,255,255,${crashState.flash})`;
+    ctx.fillRect(0, 0, W, H);
+  }
+}
+
+// ══════════════ PENDONES PUBLICITARIOS ══════════════
+function drawBillboards(){
+  for(let i = 0; i < BILLBOARDS.length; i++){
+    let z = (i * BILLBOARD_SPACING - roadOffset) % BILLBOARD_CYCLE;
+    if(z < 0) z += BILLBOARD_CYCLE;
+    z += Z_NEAR;
+    if(z < Z_NEAR + 3 || z > 220) continue;
+
+    const side = i % 2 === 0 ? 1 : -1;
+    const wx = side * (ROAD_W/2 + 4.5);
+    const fade = Math.min(1, 1.4 - z / 220);
+    if(fade <= 0.01) continue;
+
+    const phrase = BILLBOARDS[i];
+
+    const baseP = project(wx, 0, z);
+    const signW = 5.0, signBot = 2.6, signTop = 5.0;
+    const bl = project(wx - signW/2, signBot, z);
+    const br = project(wx + signW/2, signBot, z);
+    const tr = project(wx + signW/2, signTop, z);
+    const tl = project(wx - signW/2, signTop, z);
+
+    if(br.x < -60 || bl.x > W + 60) continue;
+
+    ctx.globalAlpha = fade;
+
+    // Poste
+    const postX = (bl.x + br.x) / 2;
+    ctx.strokeStyle = '#3a2a3a';
+    ctx.lineWidth = Math.max(2, baseP.s * 0.12);
+    ctx.beginPath();
+    ctx.moveTo(postX, baseP.y);
+    ctx.lineTo(postX, bl.y + 2);
+    ctx.stroke();
+
+    // Fondo del cartel
+    ctx.fillStyle = '#1a0a2e';
+    ctx.beginPath();
+    ctx.moveTo(bl.x, bl.y);
+    ctx.lineTo(br.x, br.y);
+    ctx.lineTo(tr.x, tr.y);
+    ctx.lineTo(tl.x, tl.y);
+    ctx.closePath();
+    ctx.fill();
+
+    // Borde con glow rosa
+    ctx.strokeStyle = '#ff90b8';
+    ctx.lineWidth = Math.max(1, baseP.s * 0.04);
+    ctx.shadowColor = '#ff90b8';
+    ctx.shadowBlur = Math.min(15, baseP.s * 0.5);
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    // Texto
+    const signH = Math.abs(bl.y - tl.y);
+    if(signH >= 14){
+      const signCX = (bl.x + br.x + tr.x + tl.x) / 4;
+      const signCY = (bl.y + br.y + tr.y + tl.y) / 4;
+      const maxWidth = Math.abs(br.x - bl.x) * 0.85;
+      const fontSize = Math.max(6, Math.min(signH * 0.28, 18));
+
+      ctx.font = `bold ${fontSize}px system-ui, sans-serif`;
+      ctx.fillStyle = '#ffb8d0';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+
+      const words = phrase.split(' ');
+      const lines = [];
+      let cur = '';
+      for(const w of words){
+        const test = cur ? cur + ' ' + w : w;
+        if(ctx.measureText(test).width > maxWidth && cur){
+          lines.push(cur);
+          cur = w;
+        } else {
+          cur = test;
+        }
+      }
+      if(cur) lines.push(cur);
+
+      const lineH = fontSize * 1.15;
+      const startY = signCY - (lines.length - 1) * lineH / 2;
+      for(let li = 0; li < lines.length; li++){
+        ctx.fillText(lines[li], signCX, startY + li * lineH);
+      }
+    }
+
+    ctx.globalAlpha = 1;
+  }
+}
+
+// ══════════════ TRÁFICO ══════════════
+function drawTraffic(){
+  const visible = traffic.filter(t => t.active && t.z > Z_NEAR + 2 && t.z < Z_FAR).sort((a,b) => b.z - a.z);
+  for(const t of visible){
+    drawTrafficCar(t);
+  }
+}
+
+function drawTrafficCar(t){
+  const s = FOCAL / t.z;
+  const w = 1.7 * s, h = 1.15 * s;
+  const cx = W/2 + (t.lane + curveAt(t.z) * (t.z / Z_FAR) * 3) * s;
+  const by = HORIZON + (CAM_H - 0) * s;
+  const fade = Math.min(1, 1.4 - t.z / 200);
+  ctx.globalAlpha = fade;
+
+  ctx.fillStyle = 'rgba(0,0,0,0.5)';
+  ctx.beginPath(); ctx.ellipse(cx, by - h*0.04, w*0.55, h*0.10, 0, 0, 7); ctx.fill();
+
+  ctx.fillStyle = t.color;
+  ctx.beginPath();
+  ctx.roundRect(cx - w/2, by - h, w, h, w*0.12);
+  ctx.fill();
+
+  ctx.fillStyle = 'rgba(15,20,40,0.9)';
+  ctx.beginPath();
+  ctx.roundRect(cx - w*0.32, by - h*0.85, w*0.64, h*0.35, w*0.08);
+  ctx.fill();
+
+  ctx.fillStyle = '#ff2222';
+  ctx.shadowColor = '#ff2222';
+  ctx.shadowBlur = 10;
+  ctx.fillRect(cx - w*0.42, by - h*0.48, w*0.18, h*0.12);
+  ctx.fillRect(cx + w*0.24, by - h*0.48, w*0.18, h*0.12);
+  ctx.shadowBlur = 0;
+
+  ctx.globalAlpha = 1;
+}
+
+// ══════════════ AUTO JUGADOR ══════════════
+function drawCar(){
+  const model = CAR_MODELS[car.model];
+  const z = 5, s = FOCAL / z;
+  const w = model.w * s, h = model.h * s;
+  const cx = W/2 + car.x * s;
+  const by = HORIZON + CAM_H * s;
+
+  ctx.save();
+  if(crashState.tilt !== 0 || crashState.spin !== 0){
+    ctx.translate(cx, by);
+    ctx.rotate(crashState.tilt + crashState.spin);
+    ctx.translate(-cx, -by);
+  }
+
+  const x = cx - w/2, y = by - h;
+
+  // Sombra
+  const sh = ctx.createRadialGradient(cx, by - h*0.04, 0, cx, by - h*0.04, w*0.62);
+  sh.addColorStop(0, 'rgba(0,0,0,0.7)');
+  sh.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = sh;
+  ctx.beginPath(); ctx.ellipse(cx, by - h*0.04, w*0.62, h*0.11, 0, 0, 7); ctx.fill();
+
+  // Ruedas
+  const wheelW = w*0.14, wheelH = h*0.30;
+  ctx.fillStyle = '#050505';
+  ctx.beginPath();
+  ctx.roundRect(x - w*0.03, by - wheelH, wheelW, wheelH, 4);
+  ctx.roundRect(x + w*0.89, by - wheelH, wheelW, wheelH, 4);
+  ctx.fill();
+  ctx.fillStyle = '#333';
+  ctx.beginPath();
+  ctx.roundRect(x + w*0.03, by - wheelH*0.75, wheelW*0.5, wheelH*0.5, 2);
+  ctx.roundRect(x + w*0.90, by - wheelH*0.75, wheelW*0.5, wheelH*0.5, 2);
+  ctx.fill();
+
+  // Carrocería
+  const body = ctx.createLinearGradient(0, y, 0, by);
+  body.addColorStop(0,    model.body[0]);
+  body.addColorStop(0.35, model.body[1]);
+  body.addColorStop(0.7,  model.body[2]);
+  body.addColorStop(1,    model.body[3]);
+  ctx.fillStyle = body;
+  ctx.beginPath();
+  ctx.moveTo(x + w*0.20, y);
+  ctx.lineTo(x + w*0.80, y);
+  ctx.quadraticCurveTo(x + w, y + h*0.06, x + w, y + h*0.22);
+  ctx.lineTo(x + w, y + h*0.80);
+  ctx.quadraticCurveTo(x + w, y + h*0.90, x + w*0.94, y + h*0.90);
+  ctx.lineTo(x + w*0.06, y + h*0.90);
+  ctx.quadraticCurveTo(x, y + h*0.90, x, y + h*0.80);
+  ctx.lineTo(x, y + h*0.22);
+  ctx.quadraticCurveTo(x, y + h*0.06, x + w*0.20, y);
+  ctx.closePath();
+  ctx.fill();
+
+  // Highlight
+  const topHL = ctx.createLinearGradient(0, y, 0, y + h*0.18);
+  topHL.addColorStop(0, 'rgba(255,200,180,0.35)');
+  topHL.addColorStop(1, 'rgba(255,200,180,0)');
+  ctx.fillStyle = topHL;
+  ctx.beginPath();
+  ctx.moveTo(x + w*0.20, y);
+  ctx.lineTo(x + w*0.80, y);
+  ctx.quadraticCurveTo(x + w, y + h*0.06, x + w, y + h*0.22);
+  ctx.lineTo(x, y + h*0.22);
+  ctx.quadraticCurveTo(x, y + h*0.06, x + w*0.20, y);
+  ctx.closePath();
+  ctx.fill();
+
+  // Ventana
+  const winTop = y + h*0.09, winBot = y + h*0.46;
+  ctx.fillStyle = 'rgba(15, 20, 40, 0.92)';
+  ctx.beginPath();
+  ctx.moveTo(x + w*0.24, winTop);
+  ctx.lineTo(x + w*0.76, winTop);
+  ctx.lineTo(x + w*0.84, winBot);
+  ctx.lineTo(x + w*0.16, winBot);
+  ctx.closePath();
+  ctx.fill();
+
+  const refl = ctx.createLinearGradient(x + w*0.16, winTop, x + w*0.84, winBot);
+  refl.addColorStop(0,   'rgba(255,180,150,0.0)');
+  refl.addColorStop(0.35,'rgba(255,150,120,0.30)');
+  refl.addColorStop(0.55,'rgba(255,200,180,0.22)');
+  refl.addColorStop(0.75,'rgba(255,150,120,0.28)');
+  refl.addColorStop(1,   'rgba(255,180,150,0.0)');
+  ctx.fillStyle = refl;
+  ctx.beginPath();
+  ctx.moveTo(x + w*0.24, winTop);
+  ctx.lineTo(x + w*0.76, winTop);
+  ctx.lineTo(x + w*0.84, winBot);
+  ctx.lineTo(x + w*0.16, winBot);
+  ctx.closePath();
+  ctx.fill();
+
+  // Luces traseras
+  const lightY = y + h*0.56, lightH = h*0.13;
+  const drawLight = (lx) => {
+    const g = ctx.createRadialGradient(lx, lightY + lightH/2, 0, lx, lightY + lightH/2, w*0.17);
+    g.addColorStop(0,   'rgba(255,60,60,0.95)');
+    g.addColorStop(0.4, 'rgba(255,40,40,0.35)');
+    g.addColorStop(1,   'rgba(255,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(lx - w*0.17, lightY - lightH, w*0.34, lightH*3);
+    ctx.fillStyle = '#ff2222';
+    ctx.fillRect(lx - w*0.10, lightY, w*0.20, lightH);
+    ctx.fillStyle = '#ff9090';
+    ctx.fillRect(lx - w*0.06, lightY + lightH*0.25, w*0.12, lightH*0.5);
+  };
+  drawLight(x + w*0.16);
+  drawLight(x + w*0.84);
+
+  // Bumper
+  ctx.fillStyle = '#151515';
+  ctx.beginPath();
+  ctx.roundRect(x + w*0.03, y + h*0.82, w*0.94, h*0.10, 3);
+  ctx.fill();
+  ctx.fillStyle = '#333';
+  ctx.fillRect(x + w*0.05, y + h*0.83, w*0.90, h*0.015);
+
+  // Placa
+  ctx.fillStyle = '#f0e8d8';
+  ctx.beginPath();
+  ctx.roundRect(x + w*0.40, y + h*0.84, w*0.20, h*0.06, 2);
+  ctx.fill();
+  ctx.fillStyle = '#1a0a2e';
+  ctx.font = `bold ${Math.max(8, h*0.045)}px monospace`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(model.plate, cx, y + h*0.87);
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
+
+  // Escapes
+  ctx.fillStyle = '#444';
+  ctx.beginPath();
+  ctx.roundRect(x + w*0.14, y + h*0.93, w*0.10, h*0.055, 2);
+  ctx.roundRect(x + w*0.76, y + h*0.93, w*0.10, h*0.055, 2);
+  ctx.fill();
+  ctx.fillStyle = '#000';
+  ctx.beginPath();
+  ctx.roundRect(x + w*0.155, y + h*0.945, w*0.07, h*0.028, 1);
+  ctx.roundRect(x + w*0.775, y + h*0.945, w*0.07, h*0.028, 1);
+  ctx.fill();
+
+  ctx.restore();
+}
+
+// ══════════════ CRASH ══════════════
+function triggerCrash(){
+  crashState.timer = crashState.duration;
+  crashState.flash = 0.6;
+  crashState.initialTilt = (Math.random() < 0.5 ? -1 : 1) * 0.28;
+  crashState.initialSpin = (Math.random() < 0.5 ? -1 : 1) * 0.16;
+  crashState.tilt = crashState.initialTilt;
+  crashState.spin = crashState.initialSpin;
+
+  const model = CAR_MODELS[car.model];
+  const z = 5, s = FOCAL / z;
+  const px = W/2 + car.x * s;
+  const py = HORIZON + CAM_H * s - model.h * s * 0.5;
+
+  for(let i = 0; i < 32; i++){
+    const a = Math.random() * Math.PI * 2;
+    const sp = 80 + Math.random() * 280;
+    crashState.particles.push({
+      x: px + (Math.random() - 0.5) * 30,
+      y: py + (Math.random() - 0.5) * 20,
+      vx: Math.cos(a) * sp,
+      vy: Math.sin(a) * sp - 90,
+      life: 0.5 + Math.random() * 0.45,
+      maxLife: 0.95,
+      size: 2 + Math.random() * 4,
+      color: ['#ffcc44','#ff8844','#ff4444','#ffffff'][Math.floor(Math.random()*4)]
+    });
+  }
+
+  camShake = 0.9;
+  car.target = Math.max(car.min, car.target * 0.6);
+  car.speed = Math.max(car.min, car.speed * 0.55);
+
+  playCrashSound();
+}
+
+function updateCrash(dt){
+  if(crashState.timer > 0){
+    crashState.timer = Math.max(0, crashState.timer - dt);
+  }
+  if(crashState.flash > 0){
+    crashState.flash = Math.max(0, crashState.flash - dt * 3);
+  }
+
+  const crashT = crashState.timer / crashState.duration;
+  crashState.tilt = crashState.initialTilt * crashT;
+  crashState.spin = crashState.initialSpin * crashT;
+
+  for(let i = crashState.particles.length - 1; i >= 0; i--){
+    const p = crashState.particles[i];
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.vy += 420 * dt;
+    p.vx *= 0.98;
+    p.life -= dt;
+    if(p.life <= 0) crashState.particles.splice(i, 1);
+  }
+}
+
+function drawCrashParticles(){
+  for(let i = 0; i < crashState.particles.length; i++){
+    const p = crashState.particles[i];
+    const alpha = p.life / p.maxLife;
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = p.color;
+    ctx.shadowColor = p.color;
+    ctx.shadowBlur = 12;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.size * alpha, 0, 7);
+    ctx.fill();
+  }
+  ctx.shadowBlur = 0;
+  ctx.globalAlpha = 1;
+}
+
+function drawCrashText(){
+  if(crashState.timer <= 0) return;
+  const elapsed = crashState.duration - crashState.timer;
+  const alpha = Math.min(1, crashState.timer / 0.3);
+  const scale = elapsed < 0.15
+    ? 0.4 + (elapsed / 0.15) * 0.85
+    : 1.25 - Math.min(1, (elapsed - 0.15) * 1.5) * 0.25;
+
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.translate(W/2, H * 0.42);
+  ctx.scale(scale, scale);
+  ctx.fillStyle = '#ff4455';
+  ctx.font = `bold ${Math.max(48, H * 0.1)}px system-ui, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.shadowColor = '#ff0022';
+  ctx.shadowBlur = 30;
+  ctx.fillText('¡CRASH!', 0, 0);
+  ctx.restore();
+}
+
+// ══════════════ RADIO (MP3 locales + ruido blanco) ══════════════
+const stations = [
+  { freq: 89.5,  name: 'Chill Vibes',  dir: 'canciones/89.5/' },
+  { freq: 96.7,  name: 'Synthwave FM', dir: 'canciones/96.7/' },
+  { freq: 104.3, name: 'Jazz Café',    dir: 'canciones/104.3/' },
+];
+const TOLERANCE = 0.4;
+const TRACKS_PER_STATION = 10;
+
+let currentStation = null;
+let currentAudio = null;
+let currentPlaylist = [];
+let currentTrackIdx = -1;
+let audioCtx = null, staticGain = null;
+
+function initAudio(){
+  if(audioCtx) return;
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+  const len = audioCtx.sampleRate * 3;
+  const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+  const data = buf.getChannelData(0);
+  for(let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+
+  const noise = audioCtx.createBufferSource();
+  noise.buffer = buf;
+  noise.loop = true;
+
+  const bp = audioCtx.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.frequency.value = 2200;
+  bp.Q.value = 0.5;
+
+  const hp = audioCtx.createBiquadFilter();
+  hp.type = 'highpass';
+  hp.frequency.value = 400;
+
+  staticGain = audioCtx.createGain();
+  staticGain.gain.value = 0;
+
+  noise.connect(bp);
+  bp.connect(hp);
+  hp.connect(staticGain);
+  staticGain.connect(audioCtx.destination);
+  noise.start();
+}
+
+function updateStaticNoise(freq){
+  if(!staticGain || !audioCtx) return;
+
+  let nearestDist = Infinity;
+  for(const st of stations){
+    const d = Math.abs(st.freq - freq);
+    if(d < nearestDist) nearestDist = d;
+  }
+
+  const maxLevel = 0.15;
+  let level = 0;
+  if(nearestDist > TOLERANCE){
+    const excess = nearestDist - TOLERANCE;
+    const t = Math.min(1, excess / 2.0);
+    level = maxLevel * Math.sqrt(t);
+  }
+
+  staticGain.gain.setTargetAtTime(level, audioCtx.currentTime, 0.05);
+
+  const fillEl = document.getElementById('static-fill');
+  if(fillEl) fillEl.style.width = ((level / maxLevel) * 100) + '%';
+}
+
+function shuffle(arr){
+  const a = arr.slice();
+  for(let i = a.length - 1; i > 0; i--){
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+function buildPlaylist(station){
+  const tracks = [];
+  for(let i = 1; i <= TRACKS_PER_STATION; i++){
+    const num = String(i).padStart(2, '0');
+    tracks.push(station.dir + num + '.mp3');
+  }
+  return shuffle(tracks);
+}
+
+function playTrack(url){
+  if(!currentAudio){
+    currentAudio = new Audio();
+    currentAudio.volume = 0.7;
+    currentAudio.addEventListener('ended', onTrackEnded);
+    currentAudio.addEventListener('error', onTrackError);
+  }
+  currentAudio.src = url;
+  currentAudio.play().catch(e => console.warn('play failed', e));
+}
+
+function onTrackEnded(){
+  currentTrackIdx++;
+  if(currentTrackIdx >= currentPlaylist.length){
+    currentPlaylist = shuffle(currentPlaylist);
+    currentTrackIdx = 0;
+  }
+  playTrack(currentPlaylist[currentTrackIdx]);
+}
+
+function onTrackError(){
+  console.warn('Error al reproducir, saltando...');
+  onTrackEnded();
+}
+
+function tuneNow(freq){
+  let best = null, bestDist = Infinity;
+  for(const st of stations){
+    const d = Math.abs(st.freq - freq);
+    if(d < TOLERANCE && d < bestDist){ best = st; bestDist = d; }
+  }
+
+  if(best === currentStation){
+    if(currentAudio && currentAudio.paused){
+      currentAudio.play().catch(e => console.warn('resume failed', e));
+    }
+    updateStationUI(best);
+    return;
+  }
+
+  if(currentAudio){
+    currentAudio.pause();
+    currentAudio.src = '';
+    currentAudio = null;
+  }
+  currentStation = best;
+  currentPlaylist = [];
+  currentTrackIdx = -1;
+
+  if(best){
+    currentPlaylist = buildPlaylist(best);
+    currentTrackIdx = 0;
+    playTrack(currentPlaylist[0]);
+  }
+
+  updateStationUI(best);
+}
+
+function updateStationUI(st){
+  const el = document.getElementById('station-name');
+  if(st){ el.textContent = '♪ ' + st.name; el.style.color = '#ff90b8'; }
+  else  { el.textContent = '— Sin señal —'; el.style.color = '#ff5555'; }
+}
+
+// ══════════════ DIAL (custom slider) ══════════════
+const DIAL_MIN = 88, DIAL_MAX = 108, DIAL_RANGE = DIAL_MAX - DIAL_MIN;
+const DRAG_SNAP = 0.3, RELEASE_SNAP = 1.0;
+
+const dialWrap = document.getElementById('dial-wrap');
+const dialFill = document.getElementById('dial-fill');
+const dialThumb = document.getElementById('dial-thumb');
+const freqDisplay = document.getElementById('freq-display');
+
+let dialRawFreq = 89.5;
+let dialDragging = false;
+const dialPins = [];
+
+function freqToPct(f){ return ((f - DIAL_MIN) / DIAL_RANGE) * 100; }
+
+function nearestStation(f){
+  let best = null, bestDist = Infinity;
+  for(const st of stations){
+    const d = Math.abs(st.freq - f);
+    if(d < bestDist){ best = st; bestDist = d; }
+  }
+  return { station: best, dist: bestDist };
+}
+
+function applyDial(freq, isRelease){
+  const ns = nearestStation(freq);
+  const snapRange = isRelease ? RELEASE_SNAP : DRAG_SNAP;
+  let display;
+  if(ns.station && ns.dist <= snapRange){
+    display = ns.station.freq;
+  } else {
+    display = Math.round(freq * 10) / 10;
+  }
+  display = Math.max(DIAL_MIN, Math.min(DIAL_MAX, display));
+
+  // Visual
+  const pct = freqToPct(display);
+  dialThumb.style.left = pct + '%';
+  dialFill.style.width = pct + '%';
+  freqDisplay.textContent = display.toFixed(1);
+
+  // Active pin
+  let activeStation = null;
+  for(const st of stations){
+    if(Math.abs(display - st.freq) < 0.001){ activeStation = st; break; }
+  }
+  for(const pin of dialPins){
+    pin.classList.toggle('active',
+      activeStation && Math.abs(parseFloat(pin.dataset.freq) - activeStation.freq) < 0.001);
+  }
+
+  // Pause music if leaving current station during drag
+  if(currentStation && Math.abs(currentStation.freq - display) > TOLERANCE){
+    if(currentAudio && !currentAudio.paused){
+      currentAudio.pause();
+    }
+  }
+
+  // Static noise
+  updateStaticNoise(display);
+
+  // Commit on release
+  if(isRelease){
+    tuneNow(display);
+  }
+}
+
+// Create station pins
+for(const st of stations){
+  const pin = document.createElement('button');
+  pin.className = 'dial-pin';
+  pin.dataset.freq = st.freq;
+  pin.style.left = freqToPct(st.freq) + '%';
+  pin.setAttribute('aria-label', st.name + ' ' + st.freq.toFixed(1) + ' MHz');
+  pin.innerHTML = '<span class="dial-pin-label">' + st.freq.toFixed(1) +
+                  '</span><span class="dial-pin-dot"></span>';
+  pin.addEventListener('click', e => {
+    dialRawFreq = st.freq;
+    applyDial(st.freq, true);
+  });
+  dialWrap.appendChild(pin);
+  dialPins.push(pin);
+}
+
+// Pointer helpers
+function freqFromPointer(clientX){
+  const rect = dialWrap.getBoundingClientRect();
+  const pct = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+  return DIAL_MIN + pct * DIAL_RANGE;
+}
+
+dialWrap.addEventListener('pointerdown', e => {
+  if(e.target.closest('.dial-pin')) return;
+  e.preventDefault();
+  dialDragging = true;
+  dialWrap.classList.add('dragging');
+  try { dialWrap.setPointerCapture(e.pointerId); } catch(_){}
+  dialRawFreq = freqFromPointer(e.clientX);
+  applyDial(dialRawFreq, false);
+});
+
+dialWrap.addEventListener('pointermove', e => {
+  if(!dialDragging) return;
+  dialRawFreq = freqFromPointer(e.clientX);
+  applyDial(dialRawFreq, false);
+});
+
+dialWrap.addEventListener('pointerup', e => {
+  if(!dialDragging) return;
+  dialDragging = false;
+  dialWrap.classList.remove('dragging');
+  try { dialWrap.releasePointerCapture(e.pointerId); } catch(_){}
+  applyDial(dialRawFreq, true);
+});
+
+dialWrap.addEventListener('pointercancel', e => {
+  if(dialDragging){
+    dialDragging = false;
+    dialWrap.classList.remove('dragging');
+  }
+});
+
+// Keyboard on dial
+dialWrap.setAttribute('tabindex', '0');
+dialWrap.addEventListener('keydown', e => {
+  if(e.key === 'ArrowLeft' || e.key === 'ArrowRight'){
+    e.preventDefault();
+    const step = e.shiftKey ? 1.0 : 0.1;
+    let f = dialRawFreq + (e.key === 'ArrowRight' ? step : -step);
+    f = Math.max(DIAL_MIN, Math.min(DIAL_MAX, f));
+    dialRawFreq = f;
+    applyDial(f, true);
+  }
+});
+
+// Initial dial position
+applyDial(89.5, false);
+
+// ══════════════ CONTROLES TÁCTILES ══════════════
+let touchState = { startX:0, startY:0, startTime:0, holding:false, steering:0 };
+
+function setupTouchControls(){
+  if(!IS_TOUCH) return;
+
+  document.getElementById('touch-hints').classList.add('show');
+
+  canvas.addEventListener('touchstart', e => {
+    const t = e.touches[0];
+    touchState.startX = t.clientX;
+    touchState.startY = t.clientY;
+    touchState.startTime = Date.now();
+    touchState.holding = true;
+    touchState.steering = 0;
+  }, { passive: true });
+
+  canvas.addEventListener('touchmove', e => {
+    if(!touchState.holding) return;
+    const t = e.touches[0];
+    const dx = t.clientX - touchState.startX;
+    if(Math.abs(dx) > 20){
+      touchState.steering = Math.sign(dx);
+    } else {
+      touchState.steering = 0;
+    }
+  }, { passive: true });
+
+  canvas.addEventListener('touchend', e => {
+    const dt = Date.now() - touchState.startTime;
+    if(dt < 200 && Math.abs(touchState.steering) === 0){
+      car.target = Math.min(car.max, car.target + 20);
+    }
+    touchState.holding = false;
+    touchState.steering = 0;
+  }, { passive: true });
+
+  canvas.addEventListener('touchcancel', () => {
+    touchState.holding = false;
+    touchState.steering = 0;
+  }, { passive: true });
+}
+setupTouchControls();
+
+// ══════════════ SELECTOR DE AUTO ══════════════
+document.querySelectorAll('.car-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.car-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    car.model = parseInt(btn.dataset.model);
+  });
+});
+
+// ══════════════ LOOP ══════════════
+let lastT = 0;
+
+function update(dt){
+  const up = keys['arrowup']   || keys['w'];
+  const down = keys['arrowdown'] || keys['s'];
+  const left = keys['arrowleft']  || keys['a'] || touchState.steering < 0;
+  const right = keys['arrowright'] || keys['d'] || touchState.steering > 0;
+
+  if(up)   car.target = Math.min(car.max, car.target + 45*dt);
+  if(down) car.target = Math.max(car.min, car.target - 45*dt);
+  if(touchState.holding && touchState.steering === 0 && !up && !down){
+    car.target = Math.min(car.max, car.target + 15*dt);
+  }
+  car.speed += (car.target - car.speed) * Math.min(1, dt*3);
+
+  const steer = 4 * (0.5 + car.speed/60);
+  if(left)  car.x -= steer * dt;
+  if(right) car.x += steer * dt;
+
+  const curvePush = curveAt(5) * 0.001 * (car.speed / 60);
+  car.x -= curvePush * dt * 10;
+
+  const maxX = ROAD_W/2 - 0.9;
+  car.x = Math.max(-maxX, Math.min(maxX, car.x));
+
+  for(const t of traffic){
+    if(!t.active) continue;
+    t.z -= (car.speed - t.speed) * dt;
+    if(t.z < Z_NEAR + 1){
+      t.z = 250 + Math.random() * 50;
+      t.lane = LANES[Math.floor(Math.random() * 3)];
+      t.speed = 18 + Math.random() * 30;
+    }
+    if(t.z > 3 && t.z < 7 && Math.abs(t.lane - car.x) < 1.2){
+      triggerCrash();
+      t.z = 250 + Math.random() * 50;
+    }
+  }
+
+  roadOffset += car.speed * dt;
+  document.getElementById('speed').textContent = Math.round(car.speed*4) + ' km/h';
+
+  if(camShake > 0) camShake = Math.max(0, camShake - dt*2);
+
+  updateCrash(dt);
+}
+
+function loop(now){
+  const dt = Math.min((now - lastT)/1000, 0.1);
+  lastT = now;
+  update(dt);
+
+  if(camShake > 0){
+    ctx.save();
+    ctx.translate(
+      (Math.random()-0.5) * camShake * 14,
+      (Math.random()-0.5) * camShake * 14
+    );
+    drawScene();
+    ctx.restore();
+  } else {
+    drawScene();
+  }
+  requestAnimationFrame(loop);
+}
+
+// ══════════════ TUTORIAL PC / ANDROID ══════════════
+function showTutorial(cb){
+  const tut = document.getElementById('tutorial');
+  tut.innerHTML = '';
+
+  const steps = IS_TOUCH ? [
+    { icon:'👆', html:'<strong>Desliza</strong> el dedo izquierda/derecha para girar' },
+    { icon:'⚡', html:'<strong>Mantén pulsado</strong> para acelerar. <strong>Toca</strong> rápido para un boost' },
+    { icon:'📻', html:'<strong>Toca un pin</strong> en el dial para cambiar de emisora' },
+    { icon:'🚗', html:'Elige tu auto arriba: Deportivo, Muscle o Compacto' }
+  ] : [
+    { icon:'⌨️', html:'<strong>A / D</strong> o <strong>← →</strong> para girar' },
+    { icon:'⌨️', html:'<strong>W / ↑</strong> para acelerar, <strong>S / ↓</strong> para frenar' },
+    { icon:'📻', html:'<strong>Toca un pin</strong> en el dial (o ← →) para cambiar de emisora' },
+    { icon:'🚗', html:'Elige tu auto arriba: Deportivo, Muscle o Compacto' }
+  ];
+
+  const stepEls = steps.map(st => {
+    const div = document.createElement('div');
+    div.className = 'tut-step';
+    div.innerHTML = `<div class="tut-icon">${st.icon}</div><div class="tut-text">${st.html}</div>`;
+    tut.appendChild(div);
+    return div;
+  });
+
+  tut.classList.add('show');
+  let i = 0;
+  const next = () => {
+    if(i > 0) stepEls[i-1].classList.remove('active');
+    if(i < stepEls.length){
+      stepEls[i].classList.add('active');
+      i++;
+      setTimeout(next, 1300);
+    } else {
+      tut.classList.remove('show');
+      cb && cb();
+    }
+  };
+  setTimeout(next, 300);
+}
+
+// ══════════════ START ══════════════
+document.getElementById('start').addEventListener('click', () => {
+  document.getElementById('overlay').classList.add('hidden');
+  initAudio();
+  dialRawFreq = 89.5;
+  applyDial(89.5, true);
+  lastT = performance.now();
+  requestAnimationFrame(loop);
+  showTutorial();
+});
+</script>
+</body>
+</html>
